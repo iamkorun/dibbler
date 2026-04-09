@@ -1,0 +1,14 @@
+# binaries
+/dibbler
+dibbler.exe
+*.test
+*.out
+
+# editor
+.vscode/
+.idea/
+*.swp
+.DS_Store
+
+# go
+vendor/
