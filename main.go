@@ -21,10 +21,10 @@ Flags:
   -version    print version and exit
 
 Keybindings:
-  ↑/↓ or j/k   navigate
+  ↑/↓ or j     navigate
   /            filter (port number or process name)
   Esc          clear filter / cancel
-  x            kill selected process (with y/N confirmation)
+  k            kill selected process (with y/N confirmation)
   p            toggle auto-refresh (every 2s)
   r            refresh now
   q, Ctrl+C    quit

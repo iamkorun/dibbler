@@ -204,7 +204,7 @@ func (m model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 	case "r":
 		return m, fetchPortsCmd()
-	case "k", "x":
+	case "k":
 		if len(m.filtered) == 0 {
 			return m, nil
 		}
