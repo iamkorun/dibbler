@@ -1,0 +1,575 @@
+<!doctype html>
+<html lang="en" class="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="color-scheme" content="dark light" />
+<title>🐾 dibbler — the TUI port hunter</title>
+<meta name="description" content="dibbler is a single-binary Go TUI that lists listening ports with process names and kills any of them with one keypress." />
+<meta property="og:title" content="dibbler — the TUI port hunter" />
+<meta property="og:description" content="Hunts ports. Kills processes. One keypress. A focused Go TUI." />
+<meta property="og:type" content="website" />
+<meta name="twitter:card" content="summary_large_image" />
+<link rel="canonical" href="https://iamkorun.github.io/dibbler" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Cabinet+Grotesk:wght@500;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet" />
+<script>
+  (function(){
+    try {
+      var t = localStorage.getItem('forge-theme');
+      if (t === 'light') document.documentElement.classList.remove('dark');
+      else document.documentElement.classList.add('dark');
+    } catch(_) { document.documentElement.classList.add('dark'); }
+  })();
+</script>
+<style>
+  :root {
+    color-scheme: dark light;
+    --bg: #17140F;
+    --bg-soft: #1C1A17;
+    --bg-card: #211E19;
+    --ink: #F5EFE3;
+    --ink-dim: #B8AE9C;
+    --ink-mute: #807766;
+    --rule: #2E2921;
+    --accent: #E8A65A;      /* terracotta-butter */
+    --accent-soft: #F5C98A;
+    --accent-ink: #1A140A;
+    --danger: #D96A5C;
+    --font-display: 'Cabinet Grotesk', system-ui, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, Menlo, monospace;
+  }
+  html.light {
+    --bg: #FAF6EF;
+    --bg-soft: #FFFBF5;
+    --bg-card: #FFFFFF;
+    --ink: #1C1A17;
+    --ink-dim: #4A4237;
+    --ink-mute: #7A7060;
+    --rule: #E7DFCF;
+    --accent: #B9621C;
+    --accent-soft: #D88C3A;
+    --accent-ink: #FFFBF5;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    font-family: var(--font-display);
+    background: var(--bg);
+    color: var(--ink);
+    -webkit-font-smoothing: antialiased;
+    font-feature-settings: "ss01", "ss02";
+    min-height: 100dvh;
+    background-image:
+      radial-gradient(ellipse at 80% -10%, rgba(232,166,90,0.14), transparent 55%),
+      radial-gradient(ellipse at -10% 30%, rgba(217,106,92,0.09), transparent 55%);
+  }
+  html.light body {
+    background-image:
+      radial-gradient(ellipse at 80% -10%, rgba(185,98,28,0.10), transparent 55%),
+      radial-gradient(ellipse at -10% 30%, rgba(185,98,28,0.05), transparent 55%);
+  }
+  a { color: inherit; text-decoration: none; }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+  /* NAV */
+  nav.top {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 28px 24px; max-width: 1120px; margin: 0 auto;
+  }
+  .brand { display: flex; align-items: center; gap: 12px; font-weight: 800; font-size: 20px; letter-spacing: -0.01em; }
+  .brand .paw { width: 28px; height: 28px; }
+  .nav-links { display: flex; gap: 10px; align-items: center; }
+  .nav-link {
+    font-size: 14px; color: var(--ink-dim); padding: 8px 14px; border-radius: 999px;
+    transition: color .15s, background .15s;
+  }
+  .nav-link:hover { color: var(--ink); background: var(--bg-card); }
+  .coffee {
+    background: var(--accent); color: var(--accent-ink) !important;
+    font-weight: 700; padding: 8px 14px; border-radius: 999px; font-size: 14px;
+  }
+  .coffee:hover { background: var(--accent-soft); }
+  .theme-toggle {
+    width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center;
+    border: 1px solid var(--rule); border-radius: 999px; background: transparent; color: var(--ink);
+    cursor: pointer; transition: background .15s, border-color .15s;
+  }
+  .theme-toggle:hover { background: var(--bg-card); border-color: var(--accent); }
+  .theme-toggle svg { width: 18px; height: 18px; }
+  html.dark .icon-sun { display: block; } html.dark .icon-moon { display: none; }
+  html.light .icon-sun { display: none; } html.light .icon-moon { display: block; }
+  /* HERO */
+  .hero {
+    display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 48px; align-items: center;
+    padding: 60px 0 80px;
+  }
+  @media (max-width: 860px) { .hero { grid-template-columns: 1fr; gap: 32px; padding: 32px 0 56px; } }
+  .eyebrow {
+    display: inline-flex; align-items: center; gap: 8px; font-family: var(--font-mono);
+    font-size: 12px; color: var(--accent); text-transform: uppercase; letter-spacing: 0.12em;
+    padding: 6px 12px; border: 1px solid var(--rule); border-radius: 999px;
+    background: var(--bg-soft);
+  }
+  .eyebrow .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 12px var(--accent); }
+  h1 {
+    font-family: var(--font-display);
+    font-size: clamp(48px, 8vw, 92px);
+    line-height: 0.95; letter-spacing: -0.035em;
+    margin: 20px 0 18px; font-weight: 800;
+  }
+  h1 .accent { color: var(--accent); font-style: italic; font-weight: 500; }
+  .lede {
+    font-size: clamp(16px, 1.6vw, 19px); line-height: 1.55;
+    color: var(--ink-dim); max-width: 52ch; margin: 0 0 28px;
+  }
+  .install {
+    display: flex; align-items: stretch; background: var(--bg-card);
+    border: 1px solid var(--rule); border-radius: 14px; overflow: hidden;
+    box-shadow: 0 20px 60px -30px rgba(0,0,0,0.6);
+    max-width: 520px;
+  }
+  .install .prompt {
+    font-family: var(--font-mono); color: var(--accent); padding: 22px 6px 22px 22px;
+    font-size: 18px; user-select: none;
+  }
+  .install code {
+    font-family: var(--font-mono); font-size: 17px; color: var(--ink);
+    padding: 22px 14px 22px 10px; flex: 1; white-space: nowrap; overflow-x: auto;
+  }
+  .install button {
+    border: 0; border-left: 1px solid var(--rule); background: transparent;
+    color: var(--ink-dim); font-family: var(--font-mono); font-size: 13px;
+    padding: 0 22px; cursor: pointer; font-weight: 600; letter-spacing: 0.08em;
+    transition: color .15s, background .15s;
+  }
+  .install button:hover { color: var(--accent); background: var(--bg-soft); }
+  .install button:active { transform: scale(0.97); }
+  .hero-ctas { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 22px; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 8px; padding: 12px 20px;
+    border-radius: 999px; border: 1px solid var(--rule); color: var(--ink);
+    font-size: 14px; font-weight: 600; transition: border-color .15s, background .15s;
+  }
+  .btn:hover { border-color: var(--accent); background: var(--bg-card); }
+  .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  .btn.primary:hover { background: var(--accent-soft); border-color: var(--accent-soft); }
+  /* MASCOT */
+  .mascot-wrap { position: relative; display: flex; justify-content: center; align-items: center; }
+  .mascot {
+    width: 100%; max-width: 420px; aspect-ratio: 1 / 1;
+    filter: drop-shadow(0 30px 50px rgba(0,0,0,0.4));
+  }
+  .mascot-caption {
+    position: absolute; bottom: -6px; right: 8px;
+    font-family: var(--font-mono); font-size: 11px; color: var(--ink-mute);
+    letter-spacing: 0.1em; text-transform: uppercase;
+  }
+  /* SECTION */
+  section { padding: 80px 0; border-top: 1px solid var(--rule); }
+  .section-head { display: flex; align-items: baseline; gap: 18px; margin-bottom: 36px; }
+  .section-num {
+    font-family: var(--font-mono); font-size: 13px; color: var(--accent);
+    letter-spacing: 0.12em;
+  }
+  .section-title {
+    font-size: clamp(28px, 4vw, 42px); font-weight: 700; letter-spacing: -0.025em;
+    margin: 0; line-height: 1.05;
+  }
+  .section-sub { color: var(--ink-dim); max-width: 58ch; margin: -10px 0 36px; font-size: 16px; line-height: 1.55; }
+  /* DEMO TERMINAL */
+  .terminal {
+    background: #0F0D0A; border: 1px solid var(--rule); border-radius: 14px;
+    overflow: hidden; box-shadow: 0 40px 80px -40px rgba(0,0,0,0.7);
+  }
+  html.light .terminal { background: #1C1A17; }
+  .terminal-bar {
+    display: flex; align-items: center; gap: 8px; padding: 12px 16px;
+    background: #1A1712; border-bottom: 1px solid #2A2520;
+  }
+  .terminal-bar .dot { width: 12px; height: 12px; border-radius: 50%; }
+  .d1 { background: #E36A5C; } .d2 { background: #E8B24B; } .d3 { background: #6FB760; }
+  .terminal-bar .title { margin-left: 10px; font-family: var(--font-mono); font-size: 12px; color: #807766; }
+  .term-body {
+    font-family: var(--font-mono); font-size: 14px; line-height: 1.55;
+    padding: 24px 26px; color: #E6DDC8; white-space: pre; overflow-x: auto;
+  }
+  .t-head { color: #E8A65A; font-weight: 700; }
+  .t-mute { color: #807766; }
+  .t-hi { color: #F5C98A; }
+  .t-sel { background: #2E2921; color: #F5EFE3; display: inline-block; width: 100%; }
+  .t-cmd { color: #6FB760; }
+  .t-key { color: #E8A65A; }
+  /* FEATURES */
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+  @media (max-width: 860px) { .grid { grid-template-columns: 1fr; } }
+  .card {
+    background: var(--bg-card); border: 1px solid var(--rule); border-radius: 14px;
+    padding: 26px; transition: transform .2s, border-color .2s;
+  }
+  .card:hover { transform: translateY(-2px); border-color: var(--accent); }
+  .card h3 {
+    font-size: 18px; margin: 0 0 10px; letter-spacing: -0.01em; font-weight: 700;
+    display: flex; align-items: center; gap: 10px;
+  }
+  .card h3 .ico { color: var(--accent); font-family: var(--font-mono); font-size: 13px; }
+  .card p { margin: 0; color: var(--ink-dim); font-size: 14.5px; line-height: 1.55; }
+  /* KEYS */
+  .keys {
+    display: grid; grid-template-columns: auto 1fr; gap: 10px 22px;
+    font-size: 15px; max-width: 620px;
+  }
+  .keys kbd {
+    font-family: var(--font-mono); font-size: 13px;
+    background: var(--bg-card); color: var(--accent);
+    border: 1px solid var(--rule); border-bottom-width: 2px;
+    padding: 4px 10px; border-radius: 6px; min-width: 60px; text-align: center;
+    display: inline-block;
+  }
+  .keys span { color: var(--ink-dim); align-self: center; }
+  /* WHY */
+  .why-list {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 26px 40px;
+    list-style: none; padding: 0; margin: 0;
+  }
+  @media (max-width: 720px) { .why-list { grid-template-columns: 1fr; } }
+  .why-list li { display: flex; gap: 14px; }
+  .why-list .num {
+    font-family: var(--font-mono); font-size: 12px; color: var(--accent);
+    padding-top: 3px; letter-spacing: 0.1em;
+  }
+  .why-list strong { display: block; margin-bottom: 4px; font-size: 16px; }
+  .why-list p { margin: 0; color: var(--ink-dim); font-size: 14.5px; line-height: 1.55; }
+  /* FOOTER */
+  footer {
+    border-top: 1px solid var(--rule); padding: 40px 0 60px; margin-top: 40px;
+    color: var(--ink-mute); font-size: 14px;
+  }
+  footer .row { display: flex; justify-content: space-between; align-items: center; gap: 20px; flex-wrap: wrap; }
+  footer a:hover { color: var(--accent); }
+  footer .brand-mini { display: flex; align-items: center; gap: 10px; color: var(--ink); font-weight: 700; }
+  .toast {
+    position: fixed; left: 50%; bottom: 40px; transform: translateX(-50%) translateY(20px);
+    background: var(--accent); color: var(--accent-ink);
+    padding: 12px 22px; border-radius: 999px; font-size: 14px; font-weight: 700;
+    font-family: var(--font-mono); letter-spacing: 0.04em;
+    opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s;
+    box-shadow: 0 12px 30px rgba(0,0,0,0.3);
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; animation: none !important; }
+    html { scroll-behavior: auto; }
+  }
+</style>
+</head>
+<body>
+
+<nav class="top">
+  <a href="#" class="brand">
+    <svg class="paw" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+      <ellipse cx="16" cy="20" rx="7" ry="6" fill="#E8A65A"/>
+      <circle cx="8" cy="12" r="3" fill="#E8A65A"/>
+      <circle cx="14" cy="8" r="3" fill="#E8A65A"/>
+      <circle cx="20" cy="8" r="3" fill="#E8A65A"/>
+      <circle cx="26" cy="12" r="3" fill="#E8A65A"/>
+    </svg>
+    dibbler
+  </a>
+  <div class="nav-links">
+    <a href="#demo" class="nav-link">demo</a>
+    <a href="#install" class="nav-link">install</a>
+    <a href="#keys" class="nav-link">keys</a>
+    <a href="https://github.com/iamkorun/dibbler" class="nav-link" rel="noopener">github</a>
+    <a href="https://buymeacoffee.com/iamkorun" class="coffee" rel="noopener">☕ coffee</a>
+    <button class="theme-toggle" id="themeBtn" aria-label="toggle theme" aria-pressed="true">
+      <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
+      <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+    </button>
+  </div>
+</nav>
+
+<main>
+<div class="wrap">
+
+  <!-- HERO -->
+  <div class="hero">
+    <div>
+      <span class="eyebrow"><span class="dot"></span>v0.1 · linux · macos</span>
+      <h1>hunts ports.<br/><span class="accent">kills</span> processes.<br/>one keypress.</h1>
+      <p class="lede">
+        dibbler is a small, focused Go TUI that lists every listening port on your machine
+        with the owning process — then lets you terminate any of them with a single keystroke.
+        No more <code style="font-family:var(--font-mono);color:var(--accent)">lsof -i :3000</code>
+        → copy → paste → <code style="font-family:var(--font-mono);color:var(--accent)">kill -9</code>.
+      </p>
+
+      <div class="install" id="install">
+        <span class="prompt">$</span>
+        <code id="installCmd">go install github.com/iamkorun/dibbler@latest</code>
+        <button id="copyBtn" aria-label="copy install command">COPY</button>
+      </div>
+
+      <div class="hero-ctas">
+        <a href="#demo" class="btn primary">see it in action →</a>
+        <a href="https://github.com/iamkorun/dibbler" class="btn" rel="noopener">★ star on github</a>
+      </div>
+    </div>
+
+    <div class="mascot-wrap">
+      <!-- Stylized 2D dibbler marsupial mascot -->
+      <svg class="mascot" viewBox="0 0 400 400" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="dibbler mascot">
+        <defs>
+          <radialGradient id="fur" cx="0.4" cy="0.35" r="0.9">
+            <stop offset="0%" stop-color="#F5C98A"/>
+            <stop offset="55%" stop-color="#E8A65A"/>
+            <stop offset="100%" stop-color="#B9621C"/>
+          </radialGradient>
+          <radialGradient id="belly" cx="0.5" cy="0.5" r="0.6">
+            <stop offset="0%" stop-color="#FAE4C0"/>
+            <stop offset="100%" stop-color="#E8B974"/>
+          </radialGradient>
+        </defs>
+        <!-- ground shadow -->
+        <ellipse cx="200" cy="345" rx="120" ry="14" fill="#000" opacity="0.35"/>
+        <!-- tail -->
+        <path d="M310 260 Q380 220 355 150 Q345 120 320 135" stroke="#B9621C" stroke-width="18" stroke-linecap="round" fill="none"/>
+        <path d="M310 260 Q380 220 355 150 Q345 120 320 135" stroke="#E8A65A" stroke-width="10" stroke-linecap="round" fill="none"/>
+        <!-- body -->
+        <ellipse cx="210" cy="245" rx="115" ry="90" fill="url(#fur)"/>
+        <!-- belly -->
+        <ellipse cx="200" cy="270" rx="70" ry="55" fill="url(#belly)"/>
+        <!-- back legs -->
+        <ellipse cx="135" cy="310" rx="30" ry="22" fill="#B9621C"/>
+        <ellipse cx="280" cy="315" rx="28" ry="20" fill="#B9621C"/>
+        <!-- front paws -->
+        <ellipse cx="165" cy="320" rx="18" ry="12" fill="#2A1A0A"/>
+        <ellipse cx="245" cy="322" rx="18" ry="12" fill="#2A1A0A"/>
+        <!-- head -->
+        <ellipse cx="135" cy="165" rx="78" ry="70" fill="url(#fur)"/>
+        <!-- snout -->
+        <path d="M60 170 Q40 185 62 200 Q85 210 110 195 Z" fill="#F5C98A"/>
+        <circle cx="58" cy="180" r="7" fill="#1A140A"/>
+        <!-- whiskers -->
+        <path d="M50 188 L20 180 M52 195 L20 200 M55 202 L22 215" stroke="#1A140A" stroke-width="1.5" stroke-linecap="round"/>
+        <!-- ears -->
+        <path d="M95 105 Q90 60 130 80 Q125 115 110 120 Z" fill="#B9621C"/>
+        <path d="M105 108 Q105 80 125 92 Q120 112 110 115 Z" fill="#F5C98A"/>
+        <path d="M165 100 Q175 55 205 85 Q195 120 178 118 Z" fill="#B9621C"/>
+        <path d="M172 103 Q180 78 198 92 Q188 115 178 113 Z" fill="#F5C98A"/>
+        <!-- eye -->
+        <ellipse cx="110" cy="155" rx="11" ry="13" fill="#1A140A"/>
+        <circle cx="107" cy="150" r="4" fill="#F5EFE3"/>
+        <circle cx="113" cy="158" r="2" fill="#F5EFE3"/>
+        <!-- eye brow / fierce look -->
+        <path d="M95 138 Q112 130 128 140" stroke="#1A140A" stroke-width="3" stroke-linecap="round" fill="none"/>
+        <!-- tiny fang grin -->
+        <path d="M55 200 Q65 215 80 208" stroke="#1A140A" stroke-width="2" fill="none" stroke-linecap="round"/>
+        <polygon points="68,205 72,215 76,205" fill="#F5EFE3"/>
+        <!-- carrying a "port" tag in its mouth, because why not -->
+        <rect x="78" y="214" width="54" height="22" rx="4" fill="#1C1A17" stroke="#E8A65A" stroke-width="2"/>
+        <text x="105" y="230" font-family="JetBrains Mono, monospace" font-size="13" fill="#E8A65A" text-anchor="middle" font-weight="700">:3000</text>
+      </svg>
+      <span class="mascot-caption">// parantechinus apicalis</span>
+    </div>
+  </div>
+
+  <!-- DEMO -->
+  <section id="demo">
+    <div class="section-head">
+      <span class="section-num">01 / DEMO</span>
+      <h2 class="section-title">what it looks like</h2>
+    </div>
+    <p class="section-sub">One screen. Live port list. Type to filter. Press <kbd style="font-family:var(--font-mono);background:var(--bg-card);border:1px solid var(--rule);border-radius:4px;padding:1px 6px;color:var(--accent)">k</kbd> to kill. That's it.</p>
+
+    <div class="terminal">
+      <div class="terminal-bar">
+        <span class="dot d1"></span><span class="dot d2"></span><span class="dot d3"></span>
+        <span class="title">~/code  —  dibbler</span>
+      </div>
+<pre class="term-body"><span class="t-cmd">$</span> dibbler
+
+ <span class="t-head">🐾 dibbler</span>                            <span class="t-mute">listening · 14 ports · paused:no</span>
+
+ <span class="t-key">/</span> node_                                                  <span class="t-mute">[filter]</span>
+
+ <span class="t-mute">PROTO  PORT    PID     PROCESS</span>
+<span class="t-sel"> <span class="t-hi">▶ tcp    3000    48213   node</span>                                     </span>
+   tcp    5173    48901   node
+   tcp    8080    12044   node
+   tcp    9229    48213   node
+   tcp    27017   31205   mongod
+
+ <span class="t-mute">↑/↓ nav   / filter   </span><span class="t-key">k</span><span class="t-mute"> kill   </span><span class="t-key">p</span><span class="t-mute"> pause   </span><span class="t-key">r</span><span class="t-mute"> refresh   </span><span class="t-key">q</span><span class="t-mute"> quit</span>
+
+ <span class="t-head">kill node (pid 48213) on :3000 ?</span>  <span class="t-key">[y/N]</span>
+</pre>
+    </div>
+  </section>
+
+  <!-- WHY -->
+  <section>
+    <div class="section-head">
+      <span class="section-num">02 / WHY</span>
+      <h2 class="section-title">built for one very specific annoyance</h2>
+    </div>
+    <ul class="why-list">
+      <li>
+        <span class="num">01</span>
+        <div>
+          <strong>Port-first, not process-first</strong>
+          <p>htop, btop and friends list every process on your machine. dibbler only shows the ones actually holding a port — because that's the only time you need this tool.</p>
+        </div>
+      </li>
+      <li>
+        <span class="num">02</span>
+        <div>
+          <strong>One binary. No runtime.</strong>
+          <p>Written in Go. A single ~5MB binary. No Node, no Python, no container. <code style="font-family:var(--font-mono);color:var(--accent)">go install</code> and you're done.</p>
+        </div>
+      </li>
+      <li>
+        <span class="num">03</span>
+        <div>
+          <strong>Polite, then firm</strong>
+          <p>Kill sends <code style="font-family:var(--font-mono);color:var(--accent)">SIGTERM</code> first and waits 2 seconds for a clean shutdown. If the process ignores you, <code style="font-family:var(--font-mono);color:var(--accent)">SIGKILL</code> closes the argument.</p>
+        </div>
+      </li>
+      <li>
+        <span class="num">04</span>
+        <div>
+          <strong>Won't touch PID 1</strong>
+          <p>Refuses to kill pid ≤ 1. You're not going to init-suicide your laptop with dibbler at 2am.</p>
+        </div>
+      </li>
+    </ul>
+  </section>
+
+  <!-- INSTALL -->
+  <section id="install-sec">
+    <div class="section-head">
+      <span class="section-num">03 / INSTALL</span>
+      <h2 class="section-title">one command. no surprises.</h2>
+    </div>
+    <div class="grid">
+      <div class="card">
+        <h3><span class="ico">[1]</span> go install</h3>
+        <p style="font-family:var(--font-mono);font-size:13px;color:var(--ink);background:var(--bg-soft);padding:12px 14px;border-radius:8px;border:1px solid var(--rule);margin-bottom:10px;overflow-x:auto;white-space:nowrap">go install github.com/iamkorun/dibbler@latest</p>
+        <p>Recommended. Drops a binary straight into <code style="font-family:var(--font-mono)">$GOPATH/bin</code>.</p>
+      </div>
+      <div class="card">
+        <h3><span class="ico">[2]</span> prebuilt binary</h3>
+        <p style="font-family:var(--font-mono);font-size:13px;color:var(--ink);background:var(--bg-soft);padding:12px 14px;border-radius:8px;border:1px solid var(--rule);margin-bottom:10px;overflow-x:auto;white-space:nowrap">curl -L github.com/iamkorun/dibbler/releases</p>
+        <p>Grab the tarball for your platform from the Releases page. Drop it in <code style="font-family:var(--font-mono)">/usr/local/bin</code>.</p>
+      </div>
+      <div class="card">
+        <h3><span class="ico">[3]</span> from source</h3>
+        <p style="font-family:var(--font-mono);font-size:13px;color:var(--ink);background:var(--bg-soft);padding:12px 14px;border-radius:8px;border:1px solid var(--rule);margin-bottom:10px;overflow-x:auto;white-space:nowrap">git clone && go build ./...</p>
+        <p>Clone the repo and build it yourself if you want to hack on it or audit the ~600 lines of Go.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- KEYS -->
+  <section id="keys">
+    <div class="section-head">
+      <span class="section-num">04 / KEYS</span>
+      <h2 class="section-title">full keybinding map</h2>
+    </div>
+    <div class="keys">
+      <kbd>↑ ↓</kbd><span>navigate the port list</span>
+      <kbd>j</kbd><span>navigate down (vim-style)</span>
+      <kbd>/</kbd><span>open fuzzy filter — matches port or process name</span>
+      <kbd>Esc</kbd><span>clear filter / cancel confirmation</span>
+      <kbd>k</kbd><span>kill selected (y/N confirmation)</span>
+      <kbd>p</kbd><span>pause / resume auto-refresh</span>
+      <kbd>r</kbd><span>force refresh now</span>
+      <kbd>q</kbd><span>quit (also Ctrl+C)</span>
+    </div>
+  </section>
+
+  <!-- PLATFORMS -->
+  <section>
+    <div class="section-head">
+      <span class="section-num">05 / PLATFORMS</span>
+      <h2 class="section-title">runs where your dev server runs</h2>
+    </div>
+    <div class="grid">
+      <div class="card">
+        <h3><span class="ico">✓</span> Linux</h3>
+        <p>Uses <code style="font-family:var(--font-mono);color:var(--accent)">ss -tulpn</code> under the hood. Tested on Arch, Ubuntu, Fedora.</p>
+      </div>
+      <div class="card">
+        <h3><span class="ico">✓</span> macOS</h3>
+        <p>Uses <code style="font-family:var(--font-mono);color:var(--accent)">lsof -iP -iTCP -sTCP:LISTEN</code>. Works on both Intel and Apple Silicon.</p>
+      </div>
+      <div class="card">
+        <h3><span class="ico">…</span> Windows</h3>
+        <p>Planned. <code style="font-family:var(--font-mono);color:var(--accent)">netstat -ano</code> parser is on the list — PRs welcome.</p>
+      </div>
+    </div>
+  </section>
+
+</div>
+</main>
+
+<footer>
+  <div class="wrap row">
+    <div class="brand-mini">
+      <svg width="22" height="22" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+        <ellipse cx="16" cy="20" rx="7" ry="6" fill="#E8A65A"/>
+        <circle cx="8" cy="12" r="3" fill="#E8A65A"/>
+        <circle cx="14" cy="8" r="3" fill="#E8A65A"/>
+        <circle cx="20" cy="8" r="3" fill="#E8A65A"/>
+        <circle cx="26" cy="12" r="3" fill="#E8A65A"/>
+      </svg>
+      dibbler · MIT
+    </div>
+    <div style="display:flex;gap:22px;flex-wrap:wrap">
+      <a href="https://github.com/iamkorun/dibbler" rel="noopener">github</a>
+      <a href="https://buymeacoffee.com/iamkorun" rel="noopener">☕ buy me a coffee</a>
+      <a href="https://iamkorun.github.io/" rel="noopener">other tools by iamkorun</a>
+    </div>
+  </div>
+</footer>
+
+<div class="toast" id="toast">COPIED</div>
+
+<script>
+  // Theme toggle
+  var btn = document.getElementById('themeBtn');
+  function syncPressed(){
+    btn.setAttribute('aria-pressed', document.documentElement.classList.contains('dark') ? 'true' : 'false');
+  }
+  syncPressed();
+  btn.addEventListener('click', function(){
+    var isDark = document.documentElement.classList.toggle('dark');
+    if (!isDark) document.documentElement.classList.add('light'); else document.documentElement.classList.remove('light');
+    try { localStorage.setItem('forge-theme', isDark ? 'dark' : 'light'); } catch(_){}
+    syncPressed();
+  });
+
+  // Copy install
+  var copyBtn = document.getElementById('copyBtn');
+  var toast = document.getElementById('toast');
+  copyBtn.addEventListener('click', function(){
+    var cmd = document.getElementById('installCmd').textContent.trim();
+    var done = function(){
+      toast.classList.add('show');
+      copyBtn.textContent = 'COPIED';
+      setTimeout(function(){ toast.classList.remove('show'); copyBtn.textContent = 'COPY'; }, 1600);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(cmd).then(done, done);
+    } else {
+      var ta = document.createElement('textarea'); ta.value = cmd; document.body.appendChild(ta);
+      ta.select(); try { document.execCommand('copy'); } catch(_){}
+      document.body.removeChild(ta); done();
+    }
+  });
+
+  // Gentle hover-lift is handled in CSS; no JS fade-in (breaks full-page screenshots).
+</script>
+</body>
+</html>
