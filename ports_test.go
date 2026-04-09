@@ -60,12 +60,12 @@ func TestParseLsof(t *testing.T) {
 func TestPortMatches(t *testing.T) {
 	p := Port{Proto: "tcp", Port: 3000, Process: "node"}
 	cases := map[string]bool{
-		"":       true,
-		"node":   true,
-		"NODE":   true,
-		"300":    true,
-		"nginx":  false,
-		"8080":   false,
+		"":      true,
+		"node":  true,
+		"NODE":  true,
+		"300":   true,
+		"nginx": false,
+		"8080":  false,
 	}
 	for q, want := range cases {
 		if got := p.Matches(q); got != want {
